@@ -20,6 +20,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - "build/**"
+      - "install-mac.sh"
       - ".github/workflows/build-mac-agent.yml"
   workflow_dispatch:
 
