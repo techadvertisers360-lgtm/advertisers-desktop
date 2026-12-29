@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const DEFAULT_API_BASE_URL = "https://advertisers360-backend-six.vercel.app/api";
+const DEFAULT_API_BASE_URL = "https://memorable-ivory-chicken-52.hostingersite.com/api";
 
 function loadConfiguredApiBaseUrl() {
   // 1. Explicit environment variable always wins.

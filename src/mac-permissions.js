@@ -1,4 +1,5 @@
 const path = require("node:path");
+const { execFile } = require("node:child_process");
 const { app, BrowserWindow, desktopCapturer, shell, systemPreferences } = require("electron");
 const logger = require("./logger");
 
@@ -59,7 +60,7 @@ function showPermissionWindow() {
   }
   window = new BrowserWindow({
     width: 420,
-    height: 360,
+    height: 400,
     resizable: false,
     minimizable: false,
     maximizable: false,
@@ -100,4 +101,43 @@ async function ensureScreenPermission() {
   return false;
 }
 
-module.exports = { ensureScreenPermission, hasScreenPermission, SETTINGS_URL };
+const BUNDLE_ID = "com.advertisers360.desktop-agent";
+
+function resetScreenPermission() {
+  return new Promise((resolve) => {
+    execFile("/usr/bin/tccutil", ["reset", "ScreenCapture", BUNDLE_ID], (err, stdout, stderr) => {
+      if (err) {
+        logger.write(`[mac-permissions] tccutil reset failed: ${(stderr || err.message).trim()}`);
+        resolve(false);
+      } else {
+        logger.write(`[mac-permissions] tccutil reset: ${stdout.trim()}`);
+        resolve(true);
+      }
+    });
+  });
+}
+
+// "Fix Screenshots" button on the web dashboard (see attendance-poller.js).
+// Clears this app's Screen Recording entry — which after a reinstall/update
+// can look switched on in System Settings while no longer matching the app,
+// so nothing the employee toggles there helps — and starts the guided flow
+// straight away, ignoring the once-an-hour limit. All the employee has to do
+// is switch the one toggle on; the agent restarts itself after that.
+async function resetAndPrompt() {
+  if (!isMac()) return;
+  await resetScreenPermission();
+  lastPromptAt = Date.now();
+  logger.write(`[mac-permissions] fix requested from dashboard (status now=${screenAccessStatus()})`);
+  try {
+    await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 } });
+  } catch {
+    // ignore — the settings page below is the real path
+  }
+  shell.openExternal(SETTINGS_URL);
+  showPermissionWindow();
+  // If macOS still claims "granted" the reset didn't take; watching would
+  // just relaunch at once, so leave the window up for the employee instead.
+  if (screenAccessStatus() !== "granted") startWatchingForGrant();
+}
+
+module.exports = { ensureScreenPermission, hasScreenPermission, resetAndPrompt, SETTINGS_URL };

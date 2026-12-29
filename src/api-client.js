@@ -115,7 +115,9 @@ async function fetchCurrentAttendance(accessToken) {
     throw error;
   }
 
-  return body.data ?? null;
+  // screenshotsEnabled: a manager can switch one person's screenshots off
+  // from the Screenshots page. Older backends don't send it — treat as on.
+  return { record: body.data ?? null, screenshotsEnabled: body.screenshotsEnabled !== false };
 }
 
 // Checked on every attendance-poll cycle — returns the id/time of the most
@@ -175,6 +177,21 @@ async function ackResync(accessToken, requestId, updateOutcome) {
   }
 }
 
+// Tells the backend this agent has picked up the dashboard's
+// "Fix Screenshots" request, which clears it so it isn't repeated.
+async function ackFixScreen(accessToken) {
+  const res = await fetch(`${API_BASE_URL}/agent/fix-screen-ack`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body?.success) {
+    const error = new Error(body?.message || `Fix-screen ack failed with status ${res.status}`);
+    error.status = res.status;
+    throw error;
+  }
+}
+
 // Checked on every attendance-poll cycle AND once at app startup (before
 // any login/resume attempt — see main.js) so a machine that was fully
 // offline when it got deleted still finds out the moment it reconnects,
@@ -229,6 +246,7 @@ module.exports = {
   fetchCurrentAttendance,
   fetchResyncStatus,
   ackResync,
+  ackFixScreen,
   checkUninstallStatus,
   ackUninstall,
 };

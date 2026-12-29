@@ -143,3 +143,37 @@ jobs:
           else
             echo "No change to the .dmg, skipping commit."
           fi
+
+  # Windows installer + latest.yml, added to the same release. Agents 1.0.15+
+  # read their update feed from releases/latest/download, so EVERY release
+  # must contain latest.yml or Windows agents stop getting updates.
+  build-win:
+    needs: build-mac
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - run: npm ci
+
+      - run: npm run dist:win -- --publish never
+
+      - name: Read version
+        id: version
+        shell: bash
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Add Windows files to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          make_latest: true
+          files: |
+            dist/Advertisers360AgentSetup.exe
+            dist/Advertisers360AgentSetup.exe.blockmap
+            dist/latest.yml
+          fail_on_unmatched_files: true

@@ -45,6 +45,11 @@ cp -R "$MOUNT_DIR/$APP_NAME.app" "$DEST_DIR/"
 xattr -dr com.apple.quarantine "$DEST_DIR/$APP_NAME.app" >/dev/null 2>&1 || true
 codesign --force --deep --sign - "$DEST_DIR/$APP_NAME.app" >/dev/null 2>&1 || true
 
+# Every install has a new signature, so an older Screen Recording entry for
+# the agent can look switched on in System Settings without actually
+# working. Clear it so macOS asks again, cleanly, on the first screenshot.
+tccutil reset ScreenCapture com.advertisers360.desktop-agent >/dev/null 2>&1 || true
+
 echo "==> Starting ${APP_NAME}..."
 open "$DEST_DIR/$APP_NAME.app"
 echo "Done. The agent is installed in $DEST_DIR and will start automatically from now on."

@@ -8,6 +8,7 @@ const captureScheduler = require("./capture-scheduler");
 const { withAuth, forceRefresh, SESSION_UNAVAILABLE } = require("./session-refresh");
 const { ATTENDANCE_POLL_INTERVAL_MS } = require("./config");
 const logger = require("./logger");
+const macPermissions = require("./mac-permissions");
 
 let timer = null;
 // The last request id of each signal type this agent has already acted on
@@ -18,6 +19,7 @@ let timer = null;
 // restart is harmless, since restarting either cycle is idempotent.
 let lastActedResyncId = null;
 let lastActedUpdateCheckId = null;
+let fixScreenInProgress = false;
 
 // Set by main.js — actually performing the uninstall (clearing the local
 // session, then handing off to self-uninstall.js) needs main.js's own
@@ -28,10 +30,10 @@ function setUninstallHandler(handler) {
   onUninstallRequested = handler;
 }
 
-// Only regular employees get screen monitoring — managers/CEO run the agent
+// Employees and managers get screen monitoring — the CEO runs the agent
 // for attendance only. The backend enforces the same rule on upload.
 function screenshotsAllowedForRole(role) {
-  return role === "employee";
+  return role === "employee" || role === "manager";
 }
 
 // Last check-in state the SERVER confirmed, persisted to disk. Used only
@@ -89,14 +91,14 @@ async function checkStatus() {
       return;
     }
 
-    const record = result;
+    const { record, screenshotsEnabled } = result;
     const checkedIn = Boolean(record?.check_in_time) && !record?.check_out_time;
-    const shouldCapture = checkedIn && screenshotsAllowedForRole(current.user?.role);
+    const shouldCapture = checkedIn && screenshotsEnabled && screenshotsAllowedForRole(current.user?.role);
     logger.write(
       `[attendance] poll for employee ${current.user.id} — ` +
         `check_in_time=${record?.check_in_time ?? "null"}, ` +
         `check_out_time=${record?.check_out_time ?? "null"} — ` +
-        `capture=${shouldCapture ? "ON" : "OFF"}`,
+        `capture=${shouldCapture ? "ON" : "OFF"}${screenshotsEnabled ? "" : " (turned off by manager)"}`,
     );
 
     saveCaptureState(current.user.id, shouldCapture);
@@ -159,6 +161,21 @@ async function checkResync() {
       const outcome = await updater.checkForUpdates();
       await withAuth((s) => apiClient.ackResync(s.accessToken, status.checkUpdate.requestId, outcome));
       logger.write(`[resync] acknowledged update-push #${status.checkUpdate.requestId} (outcome=${outcome ?? "unknown"})`);
+    }
+
+    // "Fix Screenshots" pressed for THIS employee on the web dashboard.
+    // Acked first (that clears the request server-side) so it runs once,
+    // even though a granted permission restarts the whole app.
+    if (status.fixScreen && !fixScreenInProgress) {
+      fixScreenInProgress = true;
+      try {
+        logger.write("[resync] fix-screenshots request received from dashboard");
+        await withAuth((s) => apiClient.ackFixScreen(s.accessToken));
+        await macPermissions.resetAndPrompt();
+        if (captureScheduler.isRunning()) captureScheduler.flushQueue();
+      } finally {
+        fixScreenInProgress = false;
+      }
     }
   } catch (err) {
     logger.write(`[resync] check failed: ${err.message}`);

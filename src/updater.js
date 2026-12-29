@@ -1,6 +1,11 @@
 const { autoUpdater } = require("electron-updater");
 const { Notification } = require("electron");
 const logger = require("./logger");
+const macUpdater = require("./mac-updater");
+
+// macOS has no electron-updater feed (unsigned .dmg from GitHub Releases) —
+// see mac-updater.js, which every entry point below hands off to on a Mac.
+const IS_MAC = process.platform === "darwin";
 
 // A NEW UPDATE_CHECK_INTERVAL_MS interval per the "har kuch ghante mein"
 // requirement — on top of the check that already happens once at app
@@ -65,6 +70,7 @@ function init() {
 // overlap), so reading them back out isn't reliably tied to this specific
 // call.
 async function checkForUpdates() {
+  if (IS_MAC) return macUpdater.checkForUpdates();
   init();
   try {
     const result = await autoUpdater.checkForUpdates();
@@ -81,7 +87,7 @@ async function checkForUpdates() {
 let intervalTimer = null;
 
 function start() {
-  init();
+  if (!IS_MAC) init();
   checkForUpdates(); // once at app startup, per requirement #3
   if (!intervalTimer) {
     intervalTimer = setInterval(checkForUpdates, UPDATE_CHECK_INTERVAL_MS);
@@ -130,6 +136,9 @@ function waitForDownloadOutcome(timeoutMs) {
 // caller should not do anything else after this resolves true) or false if
 // login should just proceed normally on the current version.
 async function checkAndApplyBlocking({ onUpdating } = {}) {
+  // Mac: never hold up login for a ~180MB download — the background check
+  // started by start() installs and restarts on its own once it's ready.
+  if (IS_MAC) return false;
   init();
   try {
     const result = await autoUpdater.checkForUpdates();

@@ -1,6 +1,6 @@
 {
   "name": "advertiser360-desktop-agent",
-  "version": "1.0.11",
+  "version": "1.0.15",
   "description": "Advertisers360 HRMS desktop agent",
   "private": true,
   "main": "src/main.js",
@@ -31,7 +31,7 @@
     ],
     "publish": {
       "provider": "generic",
-      "url": "https://advertisers360-backend-six.vercel.app/agent-updates",
+      "url": "https://github.com/techadvertisers360-lgtm/advertisers-desktop/releases/latest/download",
       "channel": "latest"
     },
     "win": {
